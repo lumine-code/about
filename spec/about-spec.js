@@ -29,15 +29,58 @@ describe("About", () => {
 
     it("opens the package installer and themes without requesting pane splits", async () => {
       const item = await lumine.workspace.open("lumine://about");
-      spyOn(lumine.workspace, "open").and.returnValue(Promise.resolve());
+      spyOn(lumine.workspace, "open").and.resolveTo({});
       const actions = item.element.querySelectorAll(".about-introduction-action");
       for (const index of [4, 5, 6, 7]) actions[index].click();
       expect(lumine.workspace.open.calls.allArgs()).toEqual([
-        ["lumine://config/install"],
-        ["lumine://config/themes"],
-        ["lumine://config"],
-        ["lumine://config/keybindings"],
+        ["lumine://config/install", { fallbackToTextEditor: false }],
+        ["lumine://config/themes", { fallbackToTextEditor: false }],
+        ["lumine://config", { fallbackToTextEditor: false }],
+        ["lumine://config/keybindings", { fallbackToTextEditor: false }],
       ]);
+    });
+
+    it("opens settings with a substitute URI opener and reports when none is available", async () => {
+      const { workspace, packages } = lumine;
+      const settingsWereActive = packages.isPackageActive("settings-view");
+      await packages.deactivatePackage("settings-view");
+      const wasDisabled = packages.isPackageDisabled.bind(packages);
+      const disabled = spyOn(packages, "isPackageDisabled").and.callFake(
+        (name) => name === "settings-view" || wasDisabled(name),
+      );
+      const uri = "lumine://config/install";
+      const substitute = document.createElement("div");
+      substitute.getURI = () => uri;
+      const opener = workspace.addOpener((candidate) =>
+        candidate === uri ? substitute : undefined,
+      );
+      try {
+        jasmine.attachToDOM(workspaceElement);
+        const item = await workspace.open("lumine://about");
+        const button = item.element.querySelectorAll(".about-introduction-action")[4];
+        const openSettings = spyOn(item, "openSettings").and.callThrough();
+        const warning = spyOn(lumine.notifications, "addWarning");
+
+        button.click();
+        expect(await openSettings.calls.mostRecent().returnValue).toBe(substitute);
+        expect(workspace.paneForItem(substitute)).toBeDefined();
+        expect(warning).not.toHaveBeenCalled();
+
+        opener.dispose();
+        await workspace.paneForItem(substitute).destroyItem(substitute);
+        const items = workspace.getPaneItems();
+        button.click();
+        expect(await openSettings.calls.mostRecent().returnValue).toBeUndefined();
+        expect(workspace.getPaneItems()).toEqual(items);
+        expect(warning).toHaveBeenCalledOnceWith("Settings are unavailable.", {
+          window: workspace.getMainWindow(),
+        });
+      } finally {
+        opener.dispose();
+        await workspace.paneForItem(substitute)?.destroyItem(substitute);
+        disabled.and.callThrough();
+        if (settingsWereActive) await packages.activatePackage("settings-view");
+      }
     });
 
     it("releases its configuration observer on close", async () => {
