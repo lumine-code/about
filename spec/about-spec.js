@@ -10,17 +10,16 @@ describe("About", () => {
   });
 
   describe("introduction", () => {
-    it("opens projects and the command palette through workspace commands", async () => {
+    it("opens projects, files and personal configuration through workspace commands", async () => {
       const item = await lumine.workspace.open("lumine://about");
       spyOn(lumine.commands, "dispatch");
       const actions = item.element.querySelectorAll(".about-introduction-action");
       expect(actions.length).toBe(12);
-      for (const index of [0, 1, 2, 3, 8, 9, 10, 11]) actions[index].click();
+      for (const index of [0, 1, 2, 8, 9, 10, 11]) actions[index].click();
       expect(lumine.commands.dispatch.calls.allArgs()).toEqual([
         [workspaceElement, "application:open-folder"],
         [workspaceElement, "application:open-file"],
         [workspaceElement, "application:new-file"],
-        [workspaceElement, "command-palette:toggle"],
         [workspaceElement, "application:open-your-keymap"],
         [workspaceElement, "application:open-your-stylesheet"],
         [workspaceElement, "application:open-your-snippets"],
@@ -41,16 +40,8 @@ describe("About", () => {
       ]);
     });
 
-    it("explains disabled packages and releases its configuration observer", async () => {
+    it("releases its configuration observer on close", async () => {
       const item = await lumine.workspace.open("lumine://about");
-      spyOn(lumine.packages, "isPackageDisabled").and.callFake(
-        (name) => name === "command-palette",
-      );
-      spyOn(lumine.notifications, "addWarning");
-      spyOn(lumine.commands, "dispatch");
-      item.element.querySelectorAll(".about-introduction-action")[3].click();
-      expect(lumine.notifications.addWarning).toHaveBeenCalled();
-      expect(lumine.commands.dispatch).not.toHaveBeenCalled();
       await lumine.workspace.paneForItem(item).destroyItem(item);
       spyOn(item, "update");
       lumine.config.set("about.showOnStartup", true);
@@ -357,17 +348,90 @@ describe("About", () => {
     });
   });
 
-  describe("check for update appears", () => {
-    it('when "lumine-updater" is enabled', async () => {
-      lumine.packages.activatePackage("lumine-updater");
-      await lumine.workspace.open("lumine://about");
-      jasmine.attachToDOM(workspaceElement);
+  describe("optional services", () => {
+    let registrations;
 
-      let aboutElement = workspaceElement.querySelector(".about");
-      let updateContainer = aboutElement.querySelector(".about-update-action-button");
-      expect(updateContainer.querySelector(".about-resource-label").textContent).toBe(
-        "Check for updates",
-      );
+    beforeEach(() => {
+      registrations = [];
+      jasmine.attachToDOM(workspaceElement);
+    });
+
+    afterEach(() => {
+      for (const registration of registrations) registration.dispose();
+    });
+
+    function provide(name, service) {
+      const registration = lumine.packages.serviceHub.provide(name, "1.0.0", service);
+      registrations.push(registration);
+      return registration;
+    }
+
+    it("opens the palette from its own button and releases each provider independently", async () => {
+      const item = await lumine.workspace.open("lumine://about");
+      const button = item.element.querySelectorAll(".about-introduction-action")[3];
+      const warning = spyOn(lumine.notifications, "addWarning");
+      const dispatch = spyOn(lumine.commands, "dispatch");
+      button.click();
+      expect(warning).toHaveBeenCalledOnceWith("The Command Palette is unavailable.", {
+        window: lumine.workspace.getMainWindow(),
+      });
+
+      const first = jasmine.createSpy("first palette").and.resolveTo();
+      const second = jasmine.createSpy("second palette").and.resolveTo();
+      const firstRegistration = provide("command-palette.open", { open: first });
+      const secondRegistration = provide("command-palette.open", { open: second });
+      button.click();
+      firstRegistration.dispose();
+      button.click();
+      expect(first).toHaveBeenCalledOnceWith(button);
+      expect(second).toHaveBeenCalledOnceWith(button);
+
+      secondRegistration.dispose();
+      button.click();
+      expect(second).toHaveBeenCalledTimes(1);
+      expect(warning).toHaveBeenCalledTimes(2);
+      expect(dispatch).not.toHaveBeenCalled();
+    });
+
+    it("refreshes manual update availability when the provider appears and disappears", async () => {
+      const item = await lumine.workspace.open("lumine://about");
+      const checkButton = () => item.element.querySelector(".about-update-action-button");
+      const unavailable = () => item.element.querySelector(".about-updates-item");
+      expect(checkButton()).toBeNull();
+      expect(unavailable().textContent).toContain("Updates unavailable");
+
+      const checker = { checkForUpdates: jasmine.createSpy("manual checker").and.resolveTo() };
+      const registration = provide("lumine-updater.check", checker);
+      await lumine.views.getNextUpdatePromise();
+      const button = checkButton();
+      expect(button.textContent).toContain("Check for updates");
+      expect(unavailable()).toBeNull();
+      const dispatch = spyOn(lumine.commands, "dispatch");
+      const windowLookup = spyOn(lumine.workspace, "getWindowForElement").and.callThrough();
+      button.click();
+      expect(windowLookup).toHaveBeenCalledOnceWith(button);
+      expect(checker.checkForUpdates).toHaveBeenCalledOnceWith(lumine.workspace.getMainWindow());
+      expect(dispatch).not.toHaveBeenCalled();
+
+      registration.dispose();
+      button.click();
+      expect(checker.checkForUpdates).toHaveBeenCalledTimes(1);
+      await lumine.views.getNextUpdatePromise();
+      expect(checkButton()).toBeNull();
+      expect(unavailable().textContent).toContain("Updates unavailable");
+    });
+
+    it("does not render a closed view when an update checker is withdrawn", async () => {
+      const registration = provide("lumine-updater.check", {
+        checkForUpdates: jasmine.createSpy("manual checker").and.resolveTo(),
+      });
+      const item = await lumine.workspace.open("lumine://about");
+      expect(item.element.querySelector(".about-update-action-button")).toBeTruthy();
+
+      await lumine.workspace.paneForItem(item).destroyItem(item);
+      const update = spyOn(item, "update");
+      registration.dispose();
+      expect(update).not.toHaveBeenCalled();
     });
   });
 });

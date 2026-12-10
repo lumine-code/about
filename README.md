@@ -38,6 +38,11 @@ The About pane follows the active UI theme and adapts to the width of its pane. 
 }
 ```
 
+## Services
+
+- About consumes `command-palette.open` to open the command palette from the introduction.
+- About consumes `lumine-updater.check` to request a manual update check from the resources section.
+
 ## Contributing
 
 Got ideas to make this package better, found a bug, or want to help add new features? Just drop your thoughts on GitHub. Any feedback is welcome!
