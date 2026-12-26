@@ -1,4 +1,6 @@
-const AboutView = require("../lib/about-view");
+const { describe, beforeEach, it, afterEach } = require("node:test");
+const assert = require("node:assert/strict");
+const AboutView = require("../../lib/about-view");
 
 describe("About", () => {
   let workspaceElement;
@@ -10,42 +12,50 @@ describe("About", () => {
   });
 
   describe("introduction", () => {
-    it("opens projects, files and personal configuration through workspace commands", async () => {
+    it("opens projects, files and personal configuration through workspace commands", async (t) => {
       const item = await lumine.workspace.open("lumine://about");
-      spyOn(lumine.commands, "dispatch");
+      t.mock.method(lumine.commands, "dispatch", () => {});
       const actions = item.element.querySelectorAll(".about-introduction-action");
-      expect(actions.length).toBe(12);
+      assert.equal(actions.length, 12);
       for (const index of [0, 1, 2, 8, 9, 10, 11]) actions[index].click();
-      expect(lumine.commands.dispatch.calls.allArgs()).toEqual([
-        [workspaceElement, "application:open-folder"],
-        [workspaceElement, "application:open-file"],
-        [workspaceElement, "application:new-file"],
-        [workspaceElement, "application:open-your-keymap"],
-        [workspaceElement, "application:open-your-stylesheet"],
-        [workspaceElement, "application:open-your-snippets"],
-        [workspaceElement, "application:open-your-init-script"],
-      ]);
+      assert.deepEqual(
+        lumine.commands.dispatch.mock.calls.map((call) => call.arguments),
+        [
+          [workspaceElement, "application:open-folder"],
+          [workspaceElement, "application:open-file"],
+          [workspaceElement, "application:new-file"],
+          [workspaceElement, "application:open-your-keymap"],
+          [workspaceElement, "application:open-your-stylesheet"],
+          [workspaceElement, "application:open-your-snippets"],
+          [workspaceElement, "application:open-your-init-script"],
+        ],
+      );
     });
 
-    it("opens the package installer and themes without requesting pane splits", async () => {
+    it("opens the package installer and themes without requesting pane splits", async (t) => {
       const item = await lumine.workspace.open("lumine://about");
-      spyOn(lumine.workspace, "open").and.resolveTo({});
+      t.mock.method(lumine.workspace, "open", async () => ({}));
       const actions = item.element.querySelectorAll(".about-introduction-action");
       for (const index of [4, 5, 6, 7]) actions[index].click();
-      expect(lumine.workspace.open.calls.allArgs()).toEqual([
-        ["lumine://config/install", { fallbackToTextEditor: false }],
-        ["lumine://config/themes", { fallbackToTextEditor: false }],
-        ["lumine://config", { fallbackToTextEditor: false }],
-        ["lumine://config/keybindings", { fallbackToTextEditor: false }],
-      ]);
+      assert.deepEqual(
+        lumine.workspace.open.mock.calls.map((call) => call.arguments),
+        [
+          ["lumine://config/install", { fallbackToTextEditor: false }],
+          ["lumine://config/themes", { fallbackToTextEditor: false }],
+          ["lumine://config", { fallbackToTextEditor: false }],
+          ["lumine://config/keybindings", { fallbackToTextEditor: false }],
+        ],
+      );
     });
 
-    it("opens settings with a substitute URI opener and reports when none is available", async () => {
+    it("opens settings with a substitute URI opener and reports when none is available", async (t) => {
       const { workspace, packages } = lumine;
       const settingsWereActive = packages.isPackageActive("settings-view");
       await packages.deactivatePackage("settings-view");
       const wasDisabled = packages.isPackageDisabled.bind(packages);
-      const disabled = spyOn(packages, "isPackageDisabled").and.callFake(
+      const disabled = t.mock.method(
+        packages,
+        "isPackageDisabled",
         (name) => name === "settings-view" || wasDisabled(name),
       );
       const uri = "lumine://config/install";
@@ -55,40 +65,48 @@ describe("About", () => {
         candidate === uri ? substitute : undefined,
       );
       try {
-        jasmine.attachToDOM(workspaceElement);
+        globalThis.attachToDOM(workspaceElement);
         const item = await workspace.open("lumine://about");
         const button = item.element.querySelectorAll(".about-introduction-action")[4];
-        const openSettings = spyOn(item, "openSettings").and.callThrough();
-        const warning = spyOn(lumine.notifications, "addWarning");
+        const openSettings = t.mock.method(item, "openSettings");
+        const warning = t.mock.method(lumine.notifications, "addWarning", () => {});
 
         button.click();
-        expect(await openSettings.calls.mostRecent().returnValue).toBe(substitute);
-        expect(workspace.paneForItem(substitute)).toBeDefined();
-        expect(warning).not.toHaveBeenCalled();
+        assert.equal(await openSettings.mock.calls.at(-1).result, substitute);
+        assert.notEqual(workspace.paneForItem(substitute), undefined);
+        assert.equal(warning.mock.callCount(), 0);
 
         opener.dispose();
         await workspace.paneForItem(substitute).destroyItem(substitute);
         const items = workspace.getPaneItems();
         button.click();
-        expect(await openSettings.calls.mostRecent().returnValue).toBeUndefined();
-        expect(workspace.getPaneItems()).toEqual(items);
-        expect(warning).toHaveBeenCalledOnceWith("Settings are unavailable.", {
-          window: workspace.getMainWindow(),
-        });
+        assert.equal(await openSettings.mock.calls.at(-1).result, undefined);
+        assert.deepEqual(workspace.getPaneItems(), items);
+        assert.deepEqual(
+          warning.mock.calls.map((call) => call.arguments),
+          [
+            [
+              "Settings are unavailable.",
+              {
+                window: workspace.getMainWindow(),
+              },
+            ],
+          ],
+        );
       } finally {
         opener.dispose();
         await workspace.paneForItem(substitute)?.destroyItem(substitute);
-        disabled.and.callThrough();
+        disabled.mock.restore();
         if (settingsWereActive) await packages.activatePackage("settings-view");
       }
     });
 
-    it("releases its configuration observer on close", async () => {
+    it("releases its configuration observer on close", async (t) => {
       const item = await lumine.workspace.open("lumine://about");
       await lumine.workspace.paneForItem(item).destroyItem(item);
-      spyOn(item, "update");
+      t.mock.method(item, "update", () => {});
       lumine.config.set("about.showOnStartup", true);
-      expect(item.update).not.toHaveBeenCalled();
+      assert.equal(item.update.mock.callCount(), 0);
     });
   });
 
@@ -99,21 +117,21 @@ describe("About", () => {
 
       await lumine.packages.activatePackage("about");
 
-      expect(lumine.workspace.getActivePaneItem().getURI()).toBe("lumine://about");
+      assert.equal(lumine.workspace.getActivePaneItem().getURI(), "lumine://about");
     });
 
     it("stores the startup checkbox preference", async () => {
       lumine.config.set("about.showOnStartup", true);
       await lumine.workspace.open("lumine://about");
-      jasmine.attachToDOM(workspaceElement);
+      globalThis.attachToDOM(workspaceElement);
 
       const checkbox = workspaceElement.querySelector(".about-startup .input-checkbox");
-      expect(checkbox.checked).toBe(true);
+      assert.equal(checkbox.checked, true);
 
       checkbox.checked = false;
       checkbox.dispatchEvent(new Event("change", { bubbles: true }));
 
-      expect(lumine.config.get("about.showOnStartup")).toBe(false);
+      assert.equal(lumine.config.get("about.showOnStartup"), false);
     });
   });
 
@@ -123,7 +141,7 @@ describe("About", () => {
       uri: "lumine://about",
     });
 
-    expect(deserializedAboutView).toBeTruthy();
+    assert.ok(deserializedAboutView);
   });
 
   it("reuses the model created for restore when activation follows", async () => {
@@ -134,27 +152,27 @@ describe("About", () => {
 
     await main.activate();
 
-    expect(main.model).toBe(restoredModel);
-    expect(main.model.views.aboutView).toBe(restored);
+    assert.equal(main.model, restoredModel);
+    assert.equal(main.model.views.aboutView, restored);
     main.deactivate();
   });
 
   it("uses the mode-appropriate Lumine logo", async () => {
     await lumine.workspace.open("lumine://about");
-    jasmine.attachToDOM(workspaceElement);
+    globalThis.attachToDOM(workspaceElement);
     const logo = workspaceElement.querySelector(".about-logo");
 
     // `--test` forces devMode on (parse-command-line.js), so every spec run
     // is a dev-mode run and the dev-colored mark is genuinely what's shown.
-    expect(logo.tagName).toBe("IMG");
-    expect(logo.src.replace(/\\/g, "/")).toMatch(/\/resources\/app-icons\/lumine-dev\.svg$/);
+    assert.equal(logo.tagName, "IMG");
+    assert.match(logo.src.replace(/\\/g, "/"), /\/resources\/app-icons\/lumine-dev\.svg$/);
   });
 
   it("picks the logo file for each mode, safe outranking dev", () => {
-    expect(AboutView.resolveLogoFile({ devMode: false, safeMode: false })).toBe("lumine.svg");
-    expect(AboutView.resolveLogoFile({ devMode: true, safeMode: false })).toBe("lumine-dev.svg");
-    expect(AboutView.resolveLogoFile({ devMode: false, safeMode: true })).toBe("lumine-safe.svg");
-    expect(AboutView.resolveLogoFile({ devMode: true, safeMode: true })).toBe("lumine-safe.svg");
+    assert.equal(AboutView.resolveLogoFile({ devMode: false, safeMode: false }), "lumine.svg");
+    assert.equal(AboutView.resolveLogoFile({ devMode: true, safeMode: false }), "lumine-dev.svg");
+    assert.equal(AboutView.resolveLogoFile({ devMode: false, safeMode: true }), "lumine-safe.svg");
+    assert.equal(AboutView.resolveLogoFile({ devMode: true, safeMode: true }), "lumine-safe.svg");
   });
 
   describe("when the About view is opened", () => {
@@ -163,13 +181,13 @@ describe("About", () => {
       // `toBeVisible()` matchers to work. Anything testing visibility or focus
       // requires that the workspaceElement is on the DOM. Tests that attach the
       // workspaceElement to the DOM are generally slower than those off DOM.
-      jasmine.attachToDOM(workspaceElement);
+      globalThis.attachToDOM(workspaceElement);
 
-      expect(workspaceElement.querySelector(".about")).not.toExist();
+      assert.ok(!(workspaceElement.querySelector(".about") instanceof HTMLElement));
       await lumine.workspace.open("lumine://about");
 
       let aboutElement = workspaceElement.querySelector(".about");
-      expect(aboutElement).toBeVisible();
+      assert.ok(aboutElement.offsetWidth !== 0 || aboutElement.offsetHeight !== 0);
     });
   });
 
@@ -178,12 +196,12 @@ describe("About", () => {
       const item = await lumine.workspace.open("lumine://about", { split: "left" });
       const aboutPane = lumine.workspace.paneForItem(item);
       const otherPane = aboutPane.splitRight();
-      expect(lumine.workspace.getActivePane()).toBe(otherPane);
+      assert.equal(lumine.workspace.getActivePane(), otherPane);
 
       const reopened = await lumine.workspace.open("lumine://about");
-      expect(reopened).toBe(item);
-      expect(lumine.workspace.getActivePane()).toBe(aboutPane);
-      expect(lumine.workspace.getPaneItems().filter((i) => i === item).length).toBe(1);
+      assert.equal(reopened, item);
+      assert.equal(lumine.workspace.getActivePane(), aboutPane);
+      assert.equal(lumine.workspace.getPaneItems().filter((i) => i === item).length, 1);
     });
   });
 
@@ -192,106 +210,122 @@ describe("About", () => {
       const item = await lumine.workspace.open("lumine://about");
       const pane = lumine.workspace.paneForItem(item);
       pane.destroyItem(item);
-      expect(item.isDestroyed()).toBe(true);
+      assert.equal(item.isDestroyed(), true);
 
       const reopened = await lumine.workspace.open("lumine://about");
-      expect(reopened).not.toBe(item);
-      expect(reopened.isDestroyed()).toBe(false);
-      expect(reopened.getURI()).toBe("lumine://about");
+      assert.notEqual(reopened, item);
+      assert.equal(reopened.isDestroyed(), false);
+      assert.equal(reopened.getURI(), "lumine://about");
     });
   });
 
   describe("when the Lumine version number is clicked", () => {
     it("copies the version number to the clipboard", async () => {
       await lumine.workspace.open("lumine://about");
-      jasmine.attachToDOM(workspaceElement);
+      globalThis.attachToDOM(workspaceElement);
 
       let aboutElement = workspaceElement.querySelector(".about");
       let versionContainer = aboutElement.querySelector(".lumine");
       versionContainer.click();
-      expect(lumine.clipboard.read()).toBe(lumine.application.getVersion());
+      assert.equal(lumine.clipboard.read(), lumine.application.getVersion());
     });
   });
 
   describe("the additional version numbers", () => {
     it("are shown by default", async () => {
       await lumine.workspace.open("lumine://about");
-      jasmine.attachToDOM(workspaceElement);
+      globalThis.attachToDOM(workspaceElement);
 
       let aboutElement = workspaceElement.querySelector(".about");
-      expect(aboutElement.querySelector(".electron")).toBeVisible();
-      expect(aboutElement.querySelector(".chrome")).toBeVisible();
-      expect(aboutElement.querySelector(".node")).toBeVisible();
+      assert.ok(
+        aboutElement.querySelector(".electron").offsetWidth !== 0 ||
+          aboutElement.querySelector(".electron").offsetHeight !== 0,
+      );
+      assert.ok(
+        aboutElement.querySelector(".chrome").offsetWidth !== 0 ||
+          aboutElement.querySelector(".chrome").offsetHeight !== 0,
+      );
+      assert.ok(
+        aboutElement.querySelector(".node").offsetWidth !== 0 ||
+          aboutElement.querySelector(".node").offsetHeight !== 0,
+      );
     });
   });
 
   it("makes every version copy control focusable and names the version it copies", async () => {
     const item = await lumine.workspace.open("lumine://about");
-    jasmine.attachToDOM(workspaceElement);
+    globalThis.attachToDOM(workspaceElement);
     const controls = item.element.querySelectorAll(".about-version-container");
-    expect(controls.length).toBe(4);
+    assert.equal(controls.length, 4);
     for (const control of controls) {
-      expect(control.tagName).toBe("BUTTON");
-      expect(control.getAttribute("aria-label")).toContain(
-        control.querySelector(".about-version").textContent,
+      assert.equal(control.tagName, "BUTTON");
+      assert.ok(
+        control
+          .getAttribute("aria-label")
+          .includes(control.querySelector(".about-version").textContent),
       );
       control.focus();
-      expect(document.activeElement).toBe(control);
+      assert.equal(document.activeElement, control);
       control.click();
-      expect(lumine.clipboard.read()).toBe(control.querySelector(".about-version").textContent);
+      assert.equal(lumine.clipboard.read(), control.querySelector(".about-version").textContent);
     }
   });
 
-  it("confirms copies with one temporary tooltip and cleans it up on close", async () => {
+  it("confirms copies with one temporary tooltip and cleans it up on close", async (t) => {
+    t.mock.timers.enable({ apis: ["setTimeout"] });
     const item = await lumine.workspace.open("lumine://about");
-    jasmine.attachToDOM(workspaceElement);
+    globalThis.attachToDOM(workspaceElement);
     const buttons = item.element.querySelectorAll(".about-version-container");
     for (const button of buttons) {
       button.click();
-      expect(lumine.clipboard.read()).toBe(button.querySelector(".about-version").textContent);
-      expect(document.querySelectorAll(".about-copy-feedback").length).toBe(1);
-      expect(document.querySelector(".about-copy-feedback").textContent).toBe("Copied");
+      assert.equal(lumine.clipboard.read(), button.querySelector(".about-version").textContent);
+      assert.equal(document.querySelectorAll(".about-copy-feedback").length, 1);
+      assert.equal(document.querySelector(".about-copy-feedback").textContent, "Copied");
     }
-    window.advanceClock(1600);
-    expect(document.querySelector(".about-copy-feedback")).toBeNull();
-    expect(buttons[3].title).toBe("Copy Node.js version");
+    t.mock.timers.tick(1600);
+    assert.equal(document.querySelector(".about-copy-feedback"), null);
+    assert.equal(buttons[3].title, "Copy Node.js version");
     buttons[0].click();
     await lumine.workspace.paneForItem(item).destroyItem(item);
-    expect(document.querySelector(".about-copy-feedback")).toBeNull();
-    expect(lumine.tooltips.findTooltips(buttons[0]).length).toBe(0);
+    assert.equal(document.querySelector(".about-copy-feedback"), null);
+    assert.equal(lumine.tooltips.findTooltips(buttons[0]).length, 0);
   });
 
   it("keeps the full view within a narrow split pane", async () => {
     const item = await lumine.workspace.open("lumine://about");
     const root = item.element;
     root.style.cssText = "width: 320px; height: 700px; flex: none;";
-    jasmine.attachToDOM(root);
-    expect(root.getBoundingClientRect().width).toBe(320);
-    expect(root.scrollWidth).toBeLessThanOrEqual(root.clientWidth);
-    expect(
+    globalThis.attachToDOM(root);
+    assert.equal(root.getBoundingClientRect().width, 320);
+    assert.ok(root.scrollWidth <= root.clientWidth);
+    assert.equal(
       getComputedStyle(root.querySelector(".about-introduction-actions")).gridTemplateColumns.split(
         " ",
       ).length,
-    ).toBe(1);
-    expect(
+      1,
+    );
+    assert.equal(
       getComputedStyle(root.querySelector(".about-header-info")).gridTemplateColumns.split(" ")
         .length,
-    ).toBe(1);
-    expect(
+      1,
+    );
+    assert.equal(
       getComputedStyle(root.querySelector(".about-actions")).gridTemplateColumns.split(" ").length,
-    ).toBe(1);
+      1,
+    );
     for (const cell of root.querySelectorAll(".about-grid > *")) {
-      expect(getComputedStyle(cell).borderLeftWidth).toBe("0px");
+      assert.equal(getComputedStyle(cell).borderLeftWidth, "0px");
     }
-    expect(
-      root.querySelector(".about-startup-label").getBoundingClientRect().right,
-    ).toBeLessThanOrEqual(root.getBoundingClientRect().right);
+    assert.ok(
+      root.querySelector(".about-startup-label").getBoundingClientRect().right <=
+        root.getBoundingClientRect().right,
+    );
   });
 
   it("aligns the logo divider with the version and resource columns", async () => {
     const item = await lumine.workspace.open("lumine://about");
     const root = item.element;
-    jasmine.attachToDOM(root);
+    globalThis.attachToDOM(root);
     for (const [width, column] of [
       [1200, 3],
       [680, 1],
@@ -300,7 +334,7 @@ describe("About", () => {
       const logo = root.querySelector(".about-homepage").getBoundingClientRect().left;
       for (const selector of [".about-version-container", ".about-actions > *"]) {
         const cell = root.querySelectorAll(selector)[column].getBoundingClientRect().left;
-        expect(Math.abs(logo - cell)).toBeLessThan(1);
+        assert.ok(Math.abs(logo - cell) < 1);
       }
     }
   });
@@ -308,25 +342,25 @@ describe("About", () => {
   it("shares one border with the footer in short panes and retains the gap in tall panes", async () => {
     const item = await lumine.workspace.open("lumine://about");
     const root = item.element;
-    jasmine.attachToDOM(root);
+    globalThis.attachToDOM(root);
     for (const width of [1200, 680]) {
       root.style.cssText = `width: ${width}px; height: 350px; flex: none;`;
       const lastRow = root.querySelector(".about-introduction-actions").getBoundingClientRect();
       const footer = root.querySelector(".about-footer").getBoundingClientRect();
-      expect(footer.top).toBeCloseTo(lastRow.bottom - 1, 3);
+      assert.ok(Math.abs(footer.top - (lastRow.bottom - 1)) < 0.0005);
     }
     root.style.cssText = "width: 1200px; height: 1800px; flex: none;";
     const lastRow = root.querySelector(".about-introduction-actions").getBoundingClientRect();
     const footer = root.querySelector(".about-footer").getBoundingClientRect();
-    expect(footer.top).toBeGreaterThan(lastRow.bottom + 20);
-    expect(footer.bottom).toBeCloseTo(root.getBoundingClientRect().bottom, 3);
+    assert.ok(footer.top > lastRow.bottom + 20);
+    assert.ok(Math.abs(footer.bottom - root.getBoundingClientRect().bottom) < 0.0005);
   });
 
   it("uses the same labels, spacing and first-line icons across all tile groups", async () => {
     const item = await lumine.workspace.open("lumine://about");
     const root = item.element;
     root.style.cssText = "width: 1200px; height: 1000px; flex: none;";
-    jasmine.attachToDOM(root);
+    globalThis.attachToDOM(root);
     const selectors = [
       [".about-version-container", ".about-version-name", ".about-copy-version"],
       [".about-action", ".about-resource-label", ".about-resource-arrow"],
@@ -340,7 +374,7 @@ describe("About", () => {
       const tileStyle = getComputedStyle(tile);
       const labelRect = label.getBoundingClientRect();
       const iconRect = icon.getBoundingClientRect();
-      expect(Math.abs(labelRect.top - iconRect.top)).toBeLessThan(1);
+      assert.ok(Math.abs(labelRect.top - iconRect.top) < 1);
       return [
         labelStyle.fontSize,
         labelStyle.fontWeight,
@@ -351,43 +385,43 @@ describe("About", () => {
         getComputedStyle(icon).color,
       ];
     });
-    expect(treatments[1]).toEqual(treatments[0]);
-    expect(treatments[2]).toEqual(treatments[0]);
+    assert.deepEqual(treatments[1], treatments[0]);
+    assert.deepEqual(treatments[2], treatments[0]);
   });
 
   describe("when the Electron version number is clicked", () => {
     it("copies the version number to the clipboard", async () => {
       await lumine.workspace.open("lumine://about");
-      jasmine.attachToDOM(workspaceElement);
+      globalThis.attachToDOM(workspaceElement);
 
       let aboutElement = workspaceElement.querySelector(".about");
       let versionContainer = aboutElement.querySelector(".electron");
       versionContainer.click();
-      expect(lumine.clipboard.read()).toBe(process.versions.electron);
+      assert.equal(lumine.clipboard.read(), process.versions.electron);
     });
   });
 
   describe("when the Chrome version number is clicked", () => {
     it("copies the version number to the clipboard", async () => {
       await lumine.workspace.open("lumine://about");
-      jasmine.attachToDOM(workspaceElement);
+      globalThis.attachToDOM(workspaceElement);
 
       let aboutElement = workspaceElement.querySelector(".about");
       let versionContainer = aboutElement.querySelector(".chrome");
       versionContainer.click();
-      expect(lumine.clipboard.read()).toBe(process.versions.chrome);
+      assert.equal(lumine.clipboard.read(), process.versions.chrome);
     });
   });
 
   describe("when the Node version number is clicked", () => {
     it("copies the version number to the clipboard", async () => {
       await lumine.workspace.open("lumine://about");
-      jasmine.attachToDOM(workspaceElement);
+      globalThis.attachToDOM(workspaceElement);
 
       let aboutElement = workspaceElement.querySelector(".about");
       let versionContainer = aboutElement.querySelector(".node");
       versionContainer.click();
-      expect(lumine.clipboard.read()).toBe(process.version);
+      assert.equal(lumine.clipboard.read(), process.version);
     });
   });
 
@@ -396,7 +430,7 @@ describe("About", () => {
 
     beforeEach(() => {
       registrations = [];
-      jasmine.attachToDOM(workspaceElement);
+      globalThis.attachToDOM(workspaceElement);
     });
 
     afterEach(() => {
@@ -409,72 +443,92 @@ describe("About", () => {
       return registration;
     }
 
-    it("opens the palette from its own button and releases each provider independently", async () => {
+    it("opens the palette from its own button and releases each provider independently", async (t) => {
       const item = await lumine.workspace.open("lumine://about");
       const button = item.element.querySelectorAll(".about-introduction-action")[3];
-      const warning = spyOn(lumine.notifications, "addWarning");
-      const dispatch = spyOn(lumine.commands, "dispatch");
+      const warning = t.mock.method(lumine.notifications, "addWarning", () => {});
+      const dispatch = t.mock.method(lumine.commands, "dispatch", () => {});
       button.click();
-      expect(warning).toHaveBeenCalledOnceWith("The Command Palette is unavailable.", {
-        window: lumine.workspace.getMainWindow(),
-      });
+      assert.deepEqual(
+        warning.mock.calls.map((call) => call.arguments),
+        [
+          [
+            "The Command Palette is unavailable.",
+            {
+              window: lumine.workspace.getMainWindow(),
+            },
+          ],
+        ],
+      );
 
-      const first = jasmine.createSpy("first palette").and.resolveTo();
-      const second = jasmine.createSpy("second palette").and.resolveTo();
+      const first = t.mock.fn(async () => {});
+      const second = t.mock.fn(async () => {});
       const firstRegistration = provide("command-palette.open", { open: first });
       const secondRegistration = provide("command-palette.open", { open: second });
       button.click();
       firstRegistration.dispose();
       button.click();
-      expect(first).toHaveBeenCalledOnceWith(button);
-      expect(second).toHaveBeenCalledOnceWith(button);
+      assert.deepEqual(
+        first.mock.calls.map((call) => call.arguments),
+        [[button]],
+      );
+      assert.deepEqual(
+        second.mock.calls.map((call) => call.arguments),
+        [[button]],
+      );
 
       secondRegistration.dispose();
       button.click();
-      expect(second).toHaveBeenCalledTimes(1);
-      expect(warning).toHaveBeenCalledTimes(2);
-      expect(dispatch).not.toHaveBeenCalled();
+      assert.equal(second.mock.callCount(), 1);
+      assert.equal(warning.mock.callCount(), 2);
+      assert.equal(dispatch.mock.callCount(), 0);
     });
 
-    it("refreshes manual update availability when the provider appears and disappears", async () => {
+    it("refreshes manual update availability when the provider appears and disappears", async (t) => {
       const item = await lumine.workspace.open("lumine://about");
       const checkButton = () => item.element.querySelector(".about-update-action-button");
       const unavailable = () => item.element.querySelector(".about-updates-item");
-      expect(checkButton()).toBeNull();
-      expect(unavailable().textContent).toContain("Updates unavailable");
+      assert.equal(checkButton(), null);
+      assert.ok(unavailable().textContent.includes("Updates unavailable"));
 
-      const checker = { checkForUpdates: jasmine.createSpy("manual checker").and.resolveTo() };
+      const checker = { checkForUpdates: t.mock.fn(async () => {}) };
       const registration = provide("lumine-updater.check", checker);
       await lumine.views.getNextUpdatePromise();
       const button = checkButton();
-      expect(button.textContent).toContain("Check for updates");
-      expect(unavailable()).toBeNull();
-      const dispatch = spyOn(lumine.commands, "dispatch");
-      const windowLookup = spyOn(lumine.workspace, "getWindowForElement").and.callThrough();
+      assert.ok(button.textContent.includes("Check for updates"));
+      assert.equal(unavailable(), null);
+      const dispatch = t.mock.method(lumine.commands, "dispatch", () => {});
+      const windowLookup = t.mock.method(lumine.workspace, "getWindowForElement");
       button.click();
-      expect(windowLookup).toHaveBeenCalledOnceWith(button);
-      expect(checker.checkForUpdates).toHaveBeenCalledOnceWith(lumine.workspace.getMainWindow());
-      expect(dispatch).not.toHaveBeenCalled();
+      assert.deepEqual(
+        windowLookup.mock.calls.map((call) => call.arguments),
+        [[button]],
+      );
+      assert.deepEqual(
+        checker.checkForUpdates.mock.calls.map((call) => call.arguments),
+        [[lumine.workspace.getMainWindow()]],
+      );
+      assert.equal(dispatch.mock.callCount(), 0);
 
       registration.dispose();
       button.click();
-      expect(checker.checkForUpdates).toHaveBeenCalledTimes(1);
+      assert.equal(checker.checkForUpdates.mock.callCount(), 1);
       await lumine.views.getNextUpdatePromise();
-      expect(checkButton()).toBeNull();
-      expect(unavailable().textContent).toContain("Updates unavailable");
+      assert.equal(checkButton(), null);
+      assert.ok(unavailable().textContent.includes("Updates unavailable"));
     });
 
-    it("does not render a closed view when an update checker is withdrawn", async () => {
+    it("does not render a closed view when an update checker is withdrawn", async (t) => {
       const registration = provide("lumine-updater.check", {
-        checkForUpdates: jasmine.createSpy("manual checker").and.resolveTo(),
+        checkForUpdates: t.mock.fn(async () => {}),
       });
       const item = await lumine.workspace.open("lumine://about");
-      expect(item.element.querySelector(".about-update-action-button")).toBeTruthy();
+      assert.ok(item.element.querySelector(".about-update-action-button"));
 
       await lumine.workspace.paneForItem(item).destroyItem(item);
-      const update = spyOn(item, "update");
+      const update = t.mock.method(item, "update", () => {});
       registration.dispose();
-      expect(update).not.toHaveBeenCalled();
+      assert.equal(update.mock.callCount(), 0);
     });
   });
 });

@@ -1,7 +1,9 @@
+const { describe, beforeEach, afterEach, it } = require("node:test");
+const assert = require("node:assert/strict");
 const path = require("path");
 
 const PACKAGE_NAME = "about";
-const PACKAGE_PATH = path.join(__dirname, "..");
+const PACKAGE_PATH = path.join(__dirname, "../..");
 
 describe("about bootstrap activation", () => {
   let pack;
@@ -24,18 +26,18 @@ describe("about bootstrap activation", () => {
   });
 
   it("activates its lightweight facade before workspace restore", () => {
-    expect(lumine.packages.getPackageLifecycleState(PACKAGE_NAME)).toBe("active");
-    expect(pack.mainModule).not.toBeNull();
-    expect(pack.mainActivated).toBe(true);
+    assert.equal(lumine.packages.getPackageLifecycleState(PACKAGE_NAME), "active");
+    assert.notEqual(pack.mainModule, null);
+    assert.equal(pack.mainActivated, true);
   });
 
   it("activates through the cold About URI opener", async () => {
     lumine.config.set("about.showOnStartup", true);
     const item = await lumine.workspace.open("lumine://about");
 
-    expect(lumine.packages.getPackageLifecycleState(PACKAGE_NAME)).toBe("active");
-    expect(item.getURI()).toBe("lumine://about");
-    expect(pack.mainActivated).toBe(true);
+    assert.equal(lumine.packages.getPackageLifecycleState(PACKAGE_NAME), "active");
+    assert.equal(item.getURI(), "lumine://about");
+    assert.equal(pack.mainActivated, true);
   });
 
   it("defers the default About view beyond the synchronous activation bootstrap", async () => {
@@ -45,11 +47,11 @@ describe("about bootstrap activation", () => {
     const activation = lumine.packages.activatePackage(PACKAGE_NAME);
     const main = lumine.packages.getLoadedPackage(PACKAGE_NAME).mainModule;
 
-    expect(main.model).toBeUndefined();
+    assert.equal(main.model, undefined);
 
     await activation;
-    expect(main.model).toBeDefined();
-    expect(lumine.workspace.getActivePaneItem().getURI()).toBe("lumine://about");
+    assert.notEqual(main.model, undefined);
+    assert.equal(lumine.workspace.getActivePaneItem().getURI(), "lumine://about");
   });
 
   it("cancels a deferred startup view when deactivated first", async () => {
@@ -61,6 +63,6 @@ describe("about bootstrap activation", () => {
     const deactivation = lumine.packages.deactivatePackage(PACKAGE_NAME);
 
     await Promise.all([activation, deactivation]);
-    expect(main.model).toBeUndefined();
+    assert.equal(main.model, undefined);
   });
 });
