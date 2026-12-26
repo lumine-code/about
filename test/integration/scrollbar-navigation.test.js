@@ -21,16 +21,10 @@ describe("About scrollbar navigation", () => {
   });
 
   it("owns navigation on its actual scrollport and leaves action buttons native", async (t) => {
-    assert.deepEqual(
-      bind.mock.calls.map((call) => call.arguments),
-      [[view.element]],
-    );
+    assert.deepEqual(globalThis.callArgs(bind), [[view.element]]);
     const reveal = t.mock.method(lumine.scrollbars, "reveal", () => {});
     lumine.commands.dispatch(view.element, "core:page-down");
-    assert.deepEqual(
-      reveal.mock.calls.map((call) => call.arguments),
-      [[view.element]],
-    );
+    assert.deepEqual(globalThis.callArgs(reveal), [[view.element]]);
     reveal.mock.resetCalls();
     lumine.commands.dispatch(view.element.querySelector("button"), "core:page-down");
     await view.update({ currentLumineVersion: "1.0.1" });

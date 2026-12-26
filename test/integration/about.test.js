@@ -18,18 +18,15 @@ describe("About", () => {
       const actions = item.element.querySelectorAll(".about-introduction-action");
       assert.equal(actions.length, 12);
       for (const index of [0, 1, 2, 8, 9, 10, 11]) actions[index].click();
-      assert.deepEqual(
-        lumine.commands.dispatch.mock.calls.map((call) => call.arguments),
-        [
-          [workspaceElement, "application:open-folder"],
-          [workspaceElement, "application:open-file"],
-          [workspaceElement, "application:new-file"],
-          [workspaceElement, "application:open-your-keymap"],
-          [workspaceElement, "application:open-your-stylesheet"],
-          [workspaceElement, "application:open-your-snippets"],
-          [workspaceElement, "application:open-your-init-script"],
-        ],
-      );
+      assert.deepEqual(globalThis.callArgs(lumine.commands.dispatch), [
+        [workspaceElement, "application:open-folder"],
+        [workspaceElement, "application:open-file"],
+        [workspaceElement, "application:new-file"],
+        [workspaceElement, "application:open-your-keymap"],
+        [workspaceElement, "application:open-your-stylesheet"],
+        [workspaceElement, "application:open-your-snippets"],
+        [workspaceElement, "application:open-your-init-script"],
+      ]);
     });
 
     it("opens the package installer and themes without requesting pane splits", async (t) => {
@@ -37,15 +34,12 @@ describe("About", () => {
       t.mock.method(lumine.workspace, "open", async () => ({}));
       const actions = item.element.querySelectorAll(".about-introduction-action");
       for (const index of [4, 5, 6, 7]) actions[index].click();
-      assert.deepEqual(
-        lumine.workspace.open.mock.calls.map((call) => call.arguments),
-        [
-          ["lumine://config/install", { fallbackToTextEditor: false }],
-          ["lumine://config/themes", { fallbackToTextEditor: false }],
-          ["lumine://config", { fallbackToTextEditor: false }],
-          ["lumine://config/keybindings", { fallbackToTextEditor: false }],
-        ],
-      );
+      assert.deepEqual(globalThis.callArgs(lumine.workspace.open), [
+        ["lumine://config/install", { fallbackToTextEditor: false }],
+        ["lumine://config/themes", { fallbackToTextEditor: false }],
+        ["lumine://config", { fallbackToTextEditor: false }],
+        ["lumine://config/keybindings", { fallbackToTextEditor: false }],
+      ]);
     });
 
     it("opens settings with a substitute URI opener and reports when none is available", async (t) => {
@@ -82,17 +76,14 @@ describe("About", () => {
         button.click();
         assert.equal(await openSettings.mock.calls.at(-1).result, undefined);
         assert.deepEqual(workspace.getPaneItems(), items);
-        assert.deepEqual(
-          warning.mock.calls.map((call) => call.arguments),
+        assert.deepEqual(globalThis.callArgs(warning), [
           [
-            [
-              "Settings are unavailable.",
-              {
-                window: workspace.getMainWindow(),
-              },
-            ],
+            "Settings are unavailable.",
+            {
+              window: workspace.getMainWindow(),
+            },
           ],
-        );
+        ]);
       } finally {
         opener.dispose();
         await workspace.paneForItem(substitute)?.destroyItem(substitute);
@@ -449,17 +440,14 @@ describe("About", () => {
       const warning = t.mock.method(lumine.notifications, "addWarning", () => {});
       const dispatch = t.mock.method(lumine.commands, "dispatch", () => {});
       button.click();
-      assert.deepEqual(
-        warning.mock.calls.map((call) => call.arguments),
+      assert.deepEqual(globalThis.callArgs(warning), [
         [
-          [
-            "The Command Palette is unavailable.",
-            {
-              window: lumine.workspace.getMainWindow(),
-            },
-          ],
+          "The Command Palette is unavailable.",
+          {
+            window: lumine.workspace.getMainWindow(),
+          },
         ],
-      );
+      ]);
 
       const first = t.mock.fn(async () => {});
       const second = t.mock.fn(async () => {});
@@ -468,14 +456,8 @@ describe("About", () => {
       button.click();
       firstRegistration.dispose();
       button.click();
-      assert.deepEqual(
-        first.mock.calls.map((call) => call.arguments),
-        [[button]],
-      );
-      assert.deepEqual(
-        second.mock.calls.map((call) => call.arguments),
-        [[button]],
-      );
+      assert.deepEqual(globalThis.callArgs(first), [[button]]);
+      assert.deepEqual(globalThis.callArgs(second), [[button]]);
 
       secondRegistration.dispose();
       button.click();
@@ -500,14 +482,10 @@ describe("About", () => {
       const dispatch = t.mock.method(lumine.commands, "dispatch", () => {});
       const windowLookup = t.mock.method(lumine.workspace, "getWindowForElement");
       button.click();
-      assert.deepEqual(
-        windowLookup.mock.calls.map((call) => call.arguments),
-        [[button]],
-      );
-      assert.deepEqual(
-        checker.checkForUpdates.mock.calls.map((call) => call.arguments),
-        [[lumine.workspace.getMainWindow()]],
-      );
+      assert.deepEqual(globalThis.callArgs(windowLookup), [[button]]);
+      assert.deepEqual(globalThis.callArgs(checker.checkForUpdates), [
+        [lumine.workspace.getMainWindow()],
+      ]);
       assert.equal(dispatch.mock.callCount(), 0);
 
       registration.dispose();
