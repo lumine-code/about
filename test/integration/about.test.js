@@ -263,17 +263,21 @@ describe("About", () => {
   });
 
   it("confirms copies with one temporary tooltip and cleans it up on close", async (t) => {
-    t.mock.timers.enable({ apis: ["setTimeout"] });
     const item = await lumine.workspace.open("lumine://about");
     globalThis.attachToDOM(workspaceElement);
     const buttons = item.element.querySelectorAll(".about-version-container");
-    for (const button of buttons) {
-      button.click();
-      assert.equal(lumine.clipboard.read(), button.querySelector(".about-version").textContent);
-      assert.equal(document.querySelectorAll(".about-copy-feedback").length, 1);
-      assert.equal(document.querySelector(".about-copy-feedback").textContent, "Copied");
+    t.mock.timers.enable({ apis: ["setTimeout"] });
+    try {
+      for (const button of buttons) {
+        button.click();
+        assert.equal(lumine.clipboard.read(), button.querySelector(".about-version").textContent);
+        assert.equal(document.querySelectorAll(".about-copy-feedback").length, 1);
+        assert.equal(document.querySelector(".about-copy-feedback").textContent, "Copied");
+      }
+      t.mock.timers.tick(1600);
+    } finally {
+      t.mock.timers.reset();
     }
-    t.mock.timers.tick(1600);
     assert.equal(document.querySelector(".about-copy-feedback"), null);
     assert.equal(buttons[3].title, "Copy Node.js version");
     buttons[0].click();
