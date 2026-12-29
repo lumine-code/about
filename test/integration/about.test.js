@@ -156,6 +156,8 @@ describe("About", () => {
     // `--test` forces devMode on (parse-command-line.js), so every spec run
     // is a dev-mode run and the dev-colored mark is genuinely what's shown.
     assert.equal(logo.tagName, "IMG");
+    await logo.decode();
+    assert.ok(logo.naturalWidth > 0);
     assert.match(logo.src.replace(/\\/g, "/"), /\/resources\/app-icons\/lumine-dev\.svg$/);
   });
 
